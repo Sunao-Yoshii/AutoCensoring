@@ -4,6 +4,7 @@ __pycache__/
 .pytest-tmp*/
 .venv/
 venv/
+.runtime/
 build/
 dist/
 release/
@@ -17,6 +18,9 @@ data.failed-backup-*/
 /downloads/
 backend/static/*
 !backend/static/.gitkeep
+!backend/static/index.html
+!backend/static/assets/
+!backend/static/assets/**
 *.egg-info/
 .idea/
 .vscode/

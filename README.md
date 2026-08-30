@@ -1,117 +1,130 @@
 # AutoCensoring
 
-AutoCensoring は、ローカル画像向け自動モザイク処理ツールです。Python/Flask/Waitress のローカルバックエンドとVue 3のpywebview画面で動作し、画像を外部サーバーへ送信しません。
+AutoCensoring は、画像内のセンシティブな部位を検出し、ローカル環境でモザイク処理する Windows 向けデスクトップツールです。画像は外部サーバーへ送信せず、Python/Flask/Waitress のバックエンドと Vue 3 の画面を pywebview で表示します。
 
-## 初回モデルセットアップ
+> [!IMPORTANT]
+> 自動検出は完全ではありません。公開前には必ず処理結果を目視確認してください。本ツールの対象は、成人として描写された架空キャラクターのイラストです。
 
-モデルが未導入の場合は、起動直後に初回セットアップ画面が表示されます。必要なモデルはHugging Face上の3リポジトリから自動取得され、検証後に配布元別の`data/lib`サブディレクトリへ配置されます。
+## 主な機能
 
-取得時点のリビジョン、SHA-256、タスク、クラス一覧は`data/model_install.json`へ記録されます。旧方式で導入したモデルは`data/lib/legacy`へ保持され、旧ZIPも自動削除されません。Hugging Face側で認証が必要な場合は、起動前に`HF_TOKEN`環境変数を設定できます。
+- PNG、JPEG、WebP のドラッグ＆ドロップ
+- 単一画像の検出結果プレビューと再処理
+- フォルダ直下の対応画像をまとめて処理
+- モザイク強度、境界、検出しきい値、モデル・クラス選択の変更
+- 設定を `data/application_settings.json` に保存し、次回起動時に復元
+- 元画像を変更せず、同じ階層の `Censored` フォルダへ結果を保存
 
-## 動作環境
+## デフォルトの検出モデル
 
-- Windows 11
-- Python 3.12
-- Node.js 22 以上および npm
-- Microsoft Edge WebView2 Runtime
+初回起動時にモデルセットアップ画面が開きます。標準では [EraX-NSFW-V1.0](https://huggingface.co/erax-ai/EraX-NSFW-V1.0) の `erax_nsfw_yolo11m.pt` が選択されます。YOLO11 ベースの物体検出モデルで、ライセンスは Apache-2.0 です。
 
-## セットアップ
+追加候補として、[anime-nsfw-segm-yolo26](https://huggingface.co/01miku/anime-nsfw-segm-yolo26) と [NSFW_Segmentation](https://huggingface.co/NSFW-API/NSFW_Segmentation) もセットアップ画面から取得できます。モデルは各配布元のセンシティブコンテンツおよびライセンス条件を確認して利用してください。
 
-PowerShell でプロジェクトルートから実行します。
+取得したリビジョン、SHA-256、タスク、クラス一覧は `data/model_install.json` に記録されます。Hugging Face 側で認証が必要な場合は、起動前に `HF_TOKEN` 環境変数を設定できます。
+
+## かんたんインストール
+
+対応環境は 64 bit 版 Windows 11 です。Microsoft Edge WebView2 Runtime が必要ですが、通常の Windows 11 には標準で含まれています。
+
+1. 新しい空のフォルダを作成します。
+2. [`setup.bat`](https://raw.githubusercontent.com/Sunao-Yoshii/AutoCensoring/main/setup.bat) をリンク先からそのフォルダへ保存します。
+3. `setup.bat` をダブルクリックします。
+4. 完了後、`AutoCensoring.bat` をダブルクリックして起動します。
+
+セットアップはアプリ本体、CPython 3.12.10、Python ライブラリを対象フォルダ内へ配置します。システムへの Python/Node.js のインストールや管理者権限は不要です。Python は CPython が NuGet で公開する 64 bit パッケージを使用し、固定した NuGet クライアントの SHA-256 も検証します。
+
+アプリ本体の取得には既存の Git を使用し、Git がない場合だけ公式の Portable Git for Windows を `.runtime/git` へ展開します。システムへGitをインストールしたり、PATHを恒久変更したりはしません。正常終了後、単独でダウンロードした `setup.bat` は削除されます。セットアップ処理は保守しやすいよう `shells` 以下へ機能別に分割しています。
+
+初回起動時は検出モデルのダウンロードにインターネット接続が必要です。アプリ本体のセットアップにも数 GB の Python ライブラリを取得するため、十分な空き容量と安定した回線を用意してください。
+
+### 起動できない場合
+
+- `setup.bat` が失敗した場合は削除されません。表示されたエラーを確認して再実行してください。
+- 起動後の詳細は `logs/application.log` に記録されます。
+- Windows Defender などがファイルを隔離していないか、保護の履歴を確認してください。安全性を確認せず除外設定へ追加することは推奨しません。
+- WebView2 がない場合は、Microsoft 公式の [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) を導入してください。
+
+## 使い方
+
+1. `AutoCensoring.bat` をダブルクリックします。
+2. 初回のみ、画面の案内に従って検出モデルを導入します。
+3. 画像、または画像を含むフォルダを画面へドラッグ＆ドロップします。
+4. 単一画像ではプレビューと設定を確認し、必要なら「再処理」を実行します。
+5. 保存すると元画像と同じ階層の `Censored` フォルダへ出力されます。
+
+フォルダ処理は直下の対応画像だけを順次処理します。未検出画像は `Censored/未検出`、処理レポートは `Censored/processing_report.json` へ出力されます。AVIF、動画、サブフォルダの再帰処理には対応していません。
+
+## 開発者向けセットアップ
+
+開発には 64 bit 版 Python 3.12、Node.js 22 以上、npm が必要です。
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
 Set-Location frontend
-npm install
+npm ci
 Set-Location ..
-```
-
-## Vue のビルド
-
-```powershell
 .\scripts\build_frontend.ps1
 ```
 
-ビルド結果は `backend/static` に出力されます。ビルド前に本番相当モードを起動すると、必要なファイルがないことを示すエラーがログに記録されます。
+Vue のビルド結果は `backend/static` へ出力され、利用者向けセットアップで Node.js を不要にするためリポジトリにも収録します。画面を変更した場合は、ビルド成果物も同じコミットへ含めてください。
 
-## 開発モード
-
-先に一度 Vue をビルドしたうえで、次のスクリプトを実行します。バックエンドは `127.0.0.1:5000`、Vite は `127.0.0.1:5173` で起動します。
+### 開発モード
 
 ```powershell
 .\scripts\run_development.ps1
 ```
 
-終了するには `Ctrl+C` を押します。バックエンドだけを確認する場合は `python -m backend.app`、フロントエンドだけを起動する場合は `frontend` ディレクトリで `npm run dev` を実行できます。
+バックエンドは `127.0.0.1:5000`、Vite は `127.0.0.1:5173` で起動します。終了するには `Ctrl+C` を押します。バックエンドだけなら `python -m backend.app`、フロントエンドだけなら `frontend` ディレクトリで `npm run dev` を実行できます。
 
-## 本番相当モード
+### 本番相当モード
 
 ```powershell
 .\scripts\build_frontend.ps1
 python main.py
 ```
 
-Waitress は利用可能な動的ポートへ `127.0.0.1` 限定でバインドされます。API の準備完了後、外部ブラウザではなく pywebview ウインドウが開きます。ログは `logs/application.log` に保存されます。
+Waitress は利用可能な動的ポートへ `127.0.0.1` 限定でバインドされます。API の準備完了後、外部ブラウザではなく pywebview ウインドウが開きます。
 
-## Windows バイナリのビルド
-
-ビルド用PCには64 bit版Python 3.12、Node.js 22以上、npmが必要です。PowerShellで次を実行すると、Vueのビルド後にPyInstallerのone-folder配布物を生成し、パッケージ内のPythonだけで自己診断を行います。
+### Windows バイナリのビルド
 
 ```powershell
 .\scripts\build_binary.ps1
 ```
 
-成果物は`dist/AutoCensoring`です。利用者にはこのフォルダ全体を配布し、`AutoCensoring.exe`だけを取り出さないでください。配布先にPythonとNode.jsは不要です。Windows 11とMicrosoft Edge WebView2 Runtimeは必要です。初回起動時のモデル取得にはインターネット接続が必要で、モデル、manifest、ログは実行ファイル横の`data`と`logs`へ作成されます。
+成果物は `dist/AutoCensoring` です。利用者にはこのフォルダ全体を配布し、`AutoCensoring.exe` だけを取り出さないでください。配布先に Python と Node.js は不要です。
 
-既に依存関係とVueを準備済みの場合は、再インストールを省略できます。
+依存関係と Vue を準備済みの場合は再インストールを省略できます。
 
 ```powershell
 .\scripts\build_binary.ps1 -SkipDependencyInstall -SkipFrontendBuild
 ```
 
-`-CreateArchive`を付けると`release/AutoCensoring-windows-x64.zip`も生成します。配布物へ開発環境の`data`、`logs`、ダウンロード済みファイルは含まれません。
+`-CreateArchive` を付けると `release/AutoCensoring-windows-x64.zip` も生成します。配布物へ開発環境の `data`、`logs`、ダウンロード済みファイルは含まれません。
 
-## テスト
-
-Vue をビルドしてから実行します。
+### テスト
 
 ```powershell
 python -m pytest
-```
-
-フロントエンドの単体テストと本番ビルドも個別に確認できます。
-
-```powershell
 Set-Location frontend
 npm test
 npm run build
 ```
 
-## 画像処理
+## デバッグログ
 
-起動後、PNG、JPEG、WebP画像または画像を含むフォルダを画面へドラッグ＆ドロップします。単一画像は検出後のプレビューを確認してから、元画像と同じ階層の `Censored` フォルダへ保存できます。フォルダは直下の対応画像だけを順次処理し、未検出画像を `Censored/未検出`、処理レポートを `Censored/processing_report.json` へ出力します。元画像は変更しません。
-
-処理設定を変更した場合は「再処理」でプレビューへ反映します。複数のセグメンテーションモデルも選択できます。
-
-モデル・検出クラスの有効状態と、モザイク、境界、検出に関する設定値は、変更後に`data/application_settings.json`へ自動保存され、次回起動時に復元されます。保存後にモデルが削除または置換された場合、存在しないモデルとクラスの選択だけが除外されます。設定ファイルが破損している場合は起動を妨げず、初期値へ戻します。
-
-## モデルインストールのデバッグログ
-
-モデルZIPをドロップした後の停止位置を調べる場合は、PowerShellでログレベルをDEBUGにして起動します。
+モデル導入や画像処理の停止位置を調べる場合は、PowerShell でデバッグログを有効にします。
 
 ```powershell
 $env:AUTOCENSORING_LOG_LEVEL = 'DEBUG'
 $env:AUTOCENSORING_WEBVIEW_DEBUG = 'true'
-python main.py
+.\.venv\Scripts\python.exe main.py
 ```
 
-バックエンドログは `logs/application.log` に出力されます。リポジトリ情報取得、ファイルダウンロード、ハッシュ検証、モデル読込検証、正式配置、manifest作成の進行を追跡できます。
+バックエンドログは `logs/application.log` に出力されます。画面側は自動表示される開発者ツールのコンソールへ `[AutoCensoring][ModelInstallation]` または `[AutoCensoring][ImageProcessing]` で始まるログを出力します。ファイル内容そのものはログへ出力しません。
 
-画面側は自動表示される開発者ツールのコンソールへ `[AutoCensoring][ModelInstallation]` または `[AutoCensoring][ImageProcessing]` で始まるログを出力します。セットアップジョブ、画像処理API応答、フォルダ処理の進捗を確認できます。ファイル内容は出力しません。
-
-確認後は、必要に応じて環境変数を標準のINFOへ戻します。
+確認後は環境変数を戻してください。
 
 ```powershell
 $env:AUTOCENSORING_LOG_LEVEL = 'INFO'
@@ -120,4 +133,4 @@ $env:AUTOCENSORING_WEBVIEW_DEBUG = 'false'
 
 ## 現段階で対象外の機能
 
-AVIF・動画・フォルダ再帰処理、SQLite、設定永続化、履歴、自動更新、インストーラー生成は対象外です。
+AVIF、動画、フォルダ再帰処理、SQLite、履歴、自動更新、GUI インストーラー生成は対象外です。
