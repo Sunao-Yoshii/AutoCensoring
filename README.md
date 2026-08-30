@@ -26,6 +26,12 @@ AutoCensoring は、画像内のセンシティブな部位を検出し、ロー
 
 対応環境は 64 bit 版 Windows 11 です。Microsoft Edge WebView2 Runtime が必要ですが、通常の Windows 11 には標準で含まれています。
 
+### CPU・GPUについて
+
+NVIDIA 製GPUおよびNVIDIAグラフィックスドライバは必須ではありません。標準セットアップはCPU推論を使用するため、対応GPUのないWindows 11環境でも動作します。ただし、画像サイズ、モデル、CPU性能によっては検出処理に時間がかかります。
+
+現在の標準構成では、PyTorchのCPU版とCPU版の[ONNX Runtime](https://onnxruntime.ai/docs/get-started/with-python.html)を使用します。そのため、NVIDIA製GPUと対応ドライバが導入されていても、そのままではGPUによる高速化は行われません。CUDA対応PyTorchや`onnxruntime-gpu`への置き換えは、CUDA・cuDNN・ドライバと各ライブラリの互換性確認が必要であり、現時点では正式なサポート対象外です。詳細は[PyTorchのWindows向け導入説明](https://pytorch.org/get-started/locally/)および[ONNX RuntimeのCUDA要件](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html)を参照してください。
+
 1. 新しい空のフォルダを作成します。
 2. [`setup.bat`](https://raw.githubusercontent.com/Sunao-Yoshii/AutoCensoring/main/setup.bat) をリンク先からそのフォルダへ保存します。
 3. `setup.bat` をダブルクリックします。
