@@ -11,16 +11,21 @@ set "KEEP_SETUP=0"
 if exist "%APP_ROOT%\.git" set "KEEP_SETUP=1"
 
 set "NEED_BOOTSTRAP=0"
+if "%KEEP_SETUP%"=="0" set "NEED_BOOTSTRAP=1"
 if not exist "%BOOTSTRAP%" set "NEED_BOOTSTRAP=1"
 if not exist "%BOOTSTRAP_COMMON%" set "NEED_BOOTSTRAP=1"
 if not exist "%BOOTSTRAP_GIT%" set "NEED_BOOTSTRAP=1"
+if not exist "%APP_ROOT%\.venv\Scripts\python.exe" set "NEED_BOOTSTRAP=1"
 
 if "%NEED_BOOTSTRAP%"=="1" (
     if not exist "%BOOTSTRAP_DIR%\git" mkdir "%BOOTSTRAP_DIR%\git"
     powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command ^
       "$base = 'https://raw.githubusercontent.com/Sunao-Yoshii/AutoCensoring/main/shells';" ^
       "$root = $env:AUTOCENSORING_BOOTSTRAP_DIR;" ^
-      "$files = @('bootstrap.ps1', 'common.ps1', 'git/install_git.ps1');" ^
+      "$files = @(" ^
+      "  'bootstrap.ps1', 'common.ps1', 'InstallAutoCensoring.ps1', 'launch.ps1'," ^
+      "  'git/install_git.ps1', 'python/install_python.ps1', 'python/make_venv.ps1'" ^
+      ");" ^
       "foreach ($file in $files) {" ^
       "  $destination = Join-Path $root ($file.Replace('/', '\'));" ^
       "  $parent = Split-Path -Parent $destination;" ^

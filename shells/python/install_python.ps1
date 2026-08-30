@@ -16,11 +16,11 @@ if (-not (Test-Path -LiteralPath $nugetPath)) {
     Invoke-VerifiedDownload -Uri $nugetUrl -Destination $nugetPath -Sha256 $nugetHash
 }
 elseif ((Get-FileSha256 -Path $nugetPath) -ne $nugetHash) {
-    throw "既存のNuGet $nugetVersionがSHA-256検証に失敗しました。"
+    throw "既存のNuGet ${nugetVersion}がSHA-256検証に失敗しました。"
 }
 
 if (-not (Test-Path -LiteralPath $pythonPath)) {
-    Write-SetupStep "NuGetからCPython $pythonVersionを配置しています"
+    Write-SetupStep "NuGetからCPython ${pythonVersion}を配置しています"
     Invoke-CheckedCommand -FilePath $nugetPath -Arguments @(
         'install', 'python', '-Version', $pythonVersion,
         '-ExcludeVersion', '-OutputDirectory', $runtimeRoot,

@@ -14,7 +14,7 @@ try {
     if ($SourceRoot -ne $ApplicationRoot) {
         Write-SetupStep 'アプリケーション本体を配置しています'
         Get-ChildItem -LiteralPath $SourceRoot -Force |
-            Where-Object { $_.Name -ne 'setup.bat' } |
+            Where-Object { $_.Name -notin @('setup.bat', '.git') } |
             Copy-Item -Destination $ApplicationRoot -Recurse -Force
     }
     else {
@@ -43,7 +43,5 @@ try {
     Write-Host 'AutoCensoring.batをダブルクリックして起動してください。'
 }
 catch {
-    Write-Host "`n[エラー] セットアップ処理に失敗しました。" -ForegroundColor Red
-    Write-Host $_.Exception.Message
     throw
 }
