@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
 import { getApplicationSettings, getModels, saveApplicationSettings } from '../api/backendApi.js'
 
 const SAVE_DELAY_MILLISECONDS = 300
@@ -38,7 +38,8 @@ export function useProcessingSettings() {
   const models = ref([])
   const snapshot = ref(null)
   const persistenceError = ref('')
-  let initialized = false, saveTimer = null, pendingSettings = null, saving = false
+  let initialized = false, saveTimer = null
+  let pendingSettings = null, activeSave = null, failedSettings = null
   const changed = computed(() => snapshot.value && JSON.stringify(settings) !== JSON.stringify(snapshot.value))
   const valid = computed(() => settings.mosaicBlockPercent >= 0.1 && settings.mosaicBlockPercent <= 10
     && settings.maskBufferPercent >= 0 && settings.maskBufferPercent <= 10
@@ -57,35 +58,46 @@ export function useProcessingSettings() {
       settings.models = reconcileModelSelections(settings.models, models.value)
     }
   }
-  async function flushSaveQueue() {
-    if (saving) return
-    saving = true
-    try {
-      while (pendingSettings) {
-        const value = pendingSettings
-        pendingSettings = null
-        try {
-          await saveApplicationSettings(value)
-          persistenceError.value = ''
-        } catch (error) {
-          persistenceError.value = error.message
-        }
-      }
-    } finally {
-      saving = false
-    }
+  function startSave() {
+    if (activeSave || !pendingSettings) return
+    const value = pendingSettings
+    pendingSettings = null
+    activeSave = saveApplicationSettings(value).then(() => {
+      failedSettings = null
+      persistenceError.value = ''
+    }, error => {
+      failedSettings = value
+      persistenceError.value = error.message
+    }).finally(() => {
+      activeSave = null
+      if (saveTimer === null) startSave()
+    })
   }
   function scheduleSave() {
     if (!initialized || !persistable(settings)) return
+    // Keep the last valid snapshot even if a number field is later cleared.
+    pendingSettings = payload()
     clearTimeout(saveTimer)
     saveTimer = setTimeout(() => {
-      pendingSettings = payload()
-      flushSaveQueue()
+      saveTimer = null
+      startSave()
     }, SAVE_DELAY_MILLISECONDS)
+  }
+  async function flushSettingsForClose() {
+    // Let Vue deliver any changes made in the same tick as the close request.
+    await nextTick()
+    if (!activeSave && !pendingSettings) pendingSettings = failedSettings
+    while (pendingSettings || activeSave) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+      startSave()
+      await activeSave
+    }
+    return failedSettings === null
   }
   watch(settings, scheduleSave, { deep: true })
   onScopeDispose(() => clearTimeout(saveTimer))
   const payload = () => clone(settings)
   const capture = () => { snapshot.value = payload() }
-  return { settings, models, snapshot, changed, valid, persistenceError, loadModels, payload, capture }
+  return { settings, models, snapshot, changed, valid, persistenceError, loadModels, payload, capture, flushSettingsForClose }
 }

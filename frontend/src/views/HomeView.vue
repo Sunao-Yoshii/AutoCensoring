@@ -13,13 +13,18 @@ const state = ref('idle'), input = ref(null), result = ref(null), progress = ref
 const errorMessage = ref(''), zoom = ref(1), dragging = ref(false), directoryInspection = ref(null)
 const saveResult = ref(null), directoryResult = ref(null)
 const directoryModalElement = ref(null), saveModalElement = ref(null), resultModalElement = ref(null)
-let directoryModal, saveModal, resultModal, pollTimer, dragDepth = 0
-const { settings, models, changed, valid, persistenceError, loadModels, payload, capture } = useProcessingSettings()
+let directoryModal, saveModal, resultModal, pollTimer, dropTimer, modelsReady, dragDepth = 0
+const { settings, models, changed, valid, persistenceError, loadModels, payload, capture, flushSettingsForClose } = useProcessingSettings()
 const locked = computed(() => ['singleProcessing','singleSaving','directoryInspecting','directoryConfirming','directoryProcessing'].includes(state.value))
 
 watch(changed, value => { if (value && state.value === 'singleReady') state.value = 'settingsChanged' })
 async function processSingle() {
-  if (!valid.value) return
+  if (!valid.value) {
+    state.value = 'settingsChanged'
+    errorMessage.value = '検出クラスと設定値を確認して「再処理」を押してください。'
+    return
+  }
+  errorMessage.value = ''
   logProcessingInfo('single-processing-started', { inputId: input.value.inputId, filename: input.value.filename })
   state.value = 'singleProcessing'; result.value = null
   try { result.value = await processSingleImage(input.value.inputId, payload()); capture(); state.value = result.value.status === 'processed' ? 'singleReady' : 'singleUndetected'; logProcessingInfo('single-processing-completed', { status: result.value.status, detectionCount: result.value.detectionCount }) }
@@ -31,14 +36,20 @@ async function save() {
   catch (error) { errorMessage.value = error.message; state.value = 'singleError' }
 }
 async function handleNativeDrop(event) {
+  if (!dropTimer) return
+  clearTimeout(dropTimer)
+  dropTimer = null
   if (locked.value) return
   const detail = event.detail
   logProcessingDebug('native-drop-received', { inputId: detail.inputId, type: detail.type, filename: detail.filename, error: detail.error })
   if (detail.error) { errorMessage.value = detail.error; return }
   errorMessage.value = ''; input.value = detail; result.value = null; progress.value = {}
   directoryInspection.value = null; directoryResult.value = null; saveResult.value = null; zoom.value = 1
-  if (detail.type === 'file') await processSingle()
-  else {
+  if (detail.type === 'file') {
+    state.value = 'singleProcessing'
+    await modelsReady
+    await processSingle()
+  } else {
     state.value = 'directoryInspecting'
     try { directoryInspection.value = await inspectDirectory(detail.inputId); state.value = 'directoryConfirming'; await nextTick(); directoryModal.show() }
     catch (error) { errorMessage.value = error.message; state.value = 'directoryError' }
@@ -61,39 +72,51 @@ async function reloadModels() {
   try { await loadModels(); logProcessingInfo('model-list-reloaded', { modelCount: models.value.length }) }
   catch (error) { errorMessage.value = error.message; logProcessingError('model-list-reload-failed', error) }
 }
+function resetDrag() {
+  dragDepth = 0
+  dragging.value = false
+}
 function handleBrowserDragEnter(event) {
-  if (locked.value) return
   event.preventDefault()
+  if (locked.value || dropTimer) return
   dragDepth += 1
   dragging.value = true
-  if (dragDepth === 1) logProcessingDebug('drag-session-entered')
 }
 function handleBrowserDragOver(event) {
-  if (locked.value) {
-    dragging.value = false
-    return
-  }
   event.preventDefault()
-  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
-  dragging.value = true
+  const blocked = locked.value || !!dropTimer
+  if (event.dataTransfer) event.dataTransfer.dropEffect = blocked ? 'none' : 'copy'
+  dragging.value = !blocked
 }
-function handleBrowserDragLeave(event) {
-  if (locked.value) return
-  event.preventDefault()
+function handleBrowserDragLeave() {
   dragDepth = Math.max(0, dragDepth - 1)
-  if (dragDepth === 0) {
-    dragDepth = 0
-    dragging.value = false
-    logProcessingDebug('drag-session-left')
-  }
+  if (!dragDepth) resetDrag()
 }
 function handleBrowserDrop(event) {
   event.preventDefault()
-  dragDepth = 0
-  dragging.value = false
-  logProcessingDebug('browser-drop-received', { accepted: !locked.value })
+  resetDrag()
+  if (locked.value || dropTimer) return
+  const files = event.dataTransfer?.files
+  if (files?.length !== 1) {
+    errorMessage.value = '画像またはフォルダを1件だけドロップしてください。'
+    return
+  }
+  const failed = () => {
+    dropTimer = null
+    errorMessage.value = 'ファイルの場所を取得できませんでした。エクスプローラーからもう一度ドロップしてください。'
+  }
+  try {
+    // Send the native file in the drop event itself, before the drag data expires.
+    dropTimer = window.setTimeout(failed, 5000)
+    window.chrome.webview.postMessageWithAdditionalObjects('FilesDropped', files)
+  } catch (error) {
+    clearTimeout(dropTimer)
+    failed()
+    logProcessingError('native-drop-failed', error)
+  }
 }
-onMounted(async () => {
+onMounted(() => {
+  window.autocensoringFlushSettings = flushSettingsForClose
   directoryModal = new Modal(directoryModalElement.value, { backdrop: 'static', keyboard: false })
   saveModal = new Modal(saveModalElement.value)
   resultModal = new Modal(resultModalElement.value)
@@ -102,16 +125,18 @@ onMounted(async () => {
   window.addEventListener('dragenter', handleBrowserDragEnter)
   window.addEventListener('dragover', handleBrowserDragOver)
   window.addEventListener('dragleave', handleBrowserDragLeave)
-  window.addEventListener('drop', handleBrowserDrop)
-  await reloadModels()
+  window.addEventListener('drop', handleBrowserDrop, true)
+  modelsReady = reloadModels()
 })
 onBeforeUnmount(() => {
+  delete window.autocensoringFlushSettings
   window.removeEventListener('autocensoring-native-drop', handleNativeDrop)
   window.removeEventListener('autocensoring-models-installed', reloadModels)
   window.removeEventListener('dragenter', handleBrowserDragEnter)
   window.removeEventListener('dragover', handleBrowserDragOver)
   window.removeEventListener('dragleave', handleBrowserDragLeave)
-  window.removeEventListener('drop', handleBrowserDrop)
+  window.removeEventListener('drop', handleBrowserDrop, true)
+  clearTimeout(dropTimer)
   clearInterval(pollTimer)
 })
 </script>

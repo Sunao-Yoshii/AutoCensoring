@@ -24,3 +24,4 @@ backend/static/*
 *.egg-info/
 .idea/
 .vscode/
+spec/
