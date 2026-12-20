@@ -37,6 +37,20 @@ class ApplicationSettingsService:
                 LOGGER.warning("Stored application settings are invalid; defaults will be used")
         return self._defaults(models)
 
+    def require_saved(self) -> dict:
+        """Require the exact saved selection for unattended processing."""
+        document = self._repository.read()
+        if not document or document.get("schemaVersion") != SCHEMA_VERSION:
+            raise ProcessingError("INVALID_APPLICATION_SETTINGS", "設定ファイルがないか、形式が正しくありません。")
+        value = document.get("processingSettings")
+        selections = value.get("models") if isinstance(value, dict) else None
+        if not isinstance(selections, list) or not selections:
+            raise ProcessingError("INVALID_APPLICATION_SETTINGS", "検出クラスが選択されていません。")
+        model_ids = {item["modelId"] for item in selections
+                     if isinstance(item, dict) and isinstance(item.get("modelId"), str)}
+        models = self._discovery.list_models(model_ids=model_ids)
+        return self._normalize(value, models, reject_unknown_models=True)
+
     def save(self, value: dict) -> dict:
         """Validate and persist a complete processing-settings snapshot."""
 

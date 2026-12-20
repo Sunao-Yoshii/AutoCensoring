@@ -40,7 +40,7 @@ class ModelDiscoveryService:
         self._cache: dict[str, ModelInspectionCacheEntry] = {}
         self._manifests = ModelManifestRepository(self._paths)
 
-    def list_models(self) -> list[dict]:
+    def list_models(self, *, model_ids: set[str] | None = None) -> list[dict]:
         directory = self._paths.model_lib_dir
         if not directory.is_dir():
             return []
@@ -54,6 +54,8 @@ class ModelDiscoveryService:
                               if path.is_file() and path.suffix.casefold() in SUPPORTED_MODEL_SUFFIXES)
         for path in sorted(candidates, key=lambda item: str(item).casefold()):
             model_id = path.relative_to(directory).as_posix()
+            if model_ids is not None and model_id not in model_ids:
+                continue
             metadata = manifest_metadata.get(model_id, {})
             entry = self._inspect(path)
             if not entry.is_valid:
@@ -77,7 +79,8 @@ class ModelDiscoveryService:
         return models
 
     def validate_selection(self, selections: tuple[SelectedModel, ...]) -> list[ResolvedModel]:
-        available = {item["modelId"]: item for item in self.list_models()}
+        model_ids = {selection.model_id for selection in selections}
+        available = {item["modelId"]: item for item in self.list_models(model_ids=model_ids)}
         resolved = []
         for selection in selections:
             item = available.get(selection.model_id)

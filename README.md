@@ -62,6 +62,29 @@ NVIDIA 製GPUおよびNVIDIAグラフィックスドライバは必須ではあ�
 
 フォルダ処理は直下の対応画像だけを順次処理します。未検出画像は `Censored/未検出`、処理レポートは `Censored/processing_report.json` へ出力されます。AVIF、動画、サブフォルダの再帰処理には対応していません。
 
+## コマンドプロンプトからの実行
+
+最初に GUI でモデルを導入し、検出クラスを1件以上選んで処理設定を保存してください。以降は GUI を開かずに [AutoCensoring-CUI.bat](AutoCensoring-CUI.bat) から実行できます。
+
+画像またはフォルダのフルパスを1つだけ指定します。以下の例ではアプリを `D:\Projects\AutoCensoring` に配置しています。作業フォルダはどこでも構いません。
+
+```bat
+"D:\Projects\AutoCensoring\AutoCensoring-CUI.bat" "D:\Images\サンプル 01.png"
+"D:\Projects\AutoCensoring\AutoCensoring-CUI.bat" "D:\Images\処理対象"
+```
+
+- 実行開始時に `data/application_settings.json` からモデル、検出クラス、数値設定を読み取ります。設定の保存やモデルの自動導入は行いません。
+- **画像1枚**は検出時のみ、元画像と同じ階層の `Censored` に同名で保存します。未検出時はファイルを作成せず、以前の出力も変更しません。
+- **フォルダ**は直下の PNG・JPEG・WebP を順番に処理します。検出時は `Censored`、未検出時は `Censored\未検出` に保存し、`Censored\processing_report.json` に結果を記録します。
+- 出力先の同名ファイルは上書きされます。元画像は変更しません。別の bat から呼び出す場合は先頭に `call` を付けてください。
+
+| 終了コード（`ERRORLEVEL`） | 意味 |
+| --- | --- |
+| 0 | 正常終了。未検出も含む |
+| 1 | 処理失敗、フォルダ内の一部失敗、または対象画像なし |
+| 2 | 引数の数、パス、画像形式の誤り |
+| 3 | Python 実行環境がない、または GUI の保存設定・選択モデルを使用できない |
+
 ## 開発者向けセットアップ
 
 開発には 64 bit 版 Python 3.12、Node.js 22 以上、npm が必要です。
@@ -144,6 +167,10 @@ $env:AUTOCENSORING_WEBVIEW_DEBUG = 'false'
 AVIF、動画、フォルダ再帰処理、SQLite、履歴、自動更新、GUI インストーラー生成は対象外です。
 
 ## 更新履歴
+
+### 2026-12-20-03
+
+- GUI の保存設定を使って画像1枚またはフォルダを処理できる [AutoCensoring-CUI.bat](AutoCensoring-CUI.bat) を追加しました。コマンドプロンプトからフルパスを1つ指定して実行できます。
 
 ### 2026-12-20-02
 
